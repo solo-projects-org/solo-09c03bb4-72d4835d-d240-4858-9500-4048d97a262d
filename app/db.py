@@ -2,9 +2,12 @@
 
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from flask import current_app, g
+
+from . import holm_index
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DB_PATH = PROJECT_ROOT / "data" / "noise_trial.db"
@@ -36,15 +39,41 @@ def close_db(exc=None):
 
 
 def init_db(db_path=None):
-    """Create tables if they do not exist (idempotent)."""
+    """Create tables if they do not exist and migrate older databases.
+
+    Existing databases keep their data: the new query-index tables are added
+    by the schema script and then built from the current ``segments`` and
+    ``withdrawals`` contents (idempotent, one transaction).
+    """
     db_path = db_path or resolve_db_path()
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 30000")  # two workers may start together
     try:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
         conn.commit()
+        holm_index.ensure_index(conn)  # builds inside its own transaction
     finally:
         conn.close()
+
+
+@contextmanager
+def read_snapshot(conn):
+    """Run the wrapped SELECTs against one committed snapshot.
+
+    Sheet queries must observe a single committed state even if a withdrawal
+    commits concurrently in another connection; an explicit read transaction
+    (WAL snapshot) guarantees that.
+    """
+    conn.execute("BEGIN")
+    try:
+        yield conn
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    else:
+        conn.execute("COMMIT")
 
 
 def reset_db(db_path=None):

@@ -18,11 +18,12 @@ Design points required by the workflow:
 import json
 from datetime import datetime, timezone
 
+from . import holm_index
 from .db import get_db
-from .errors import AlreadyImportedError, WithdrawalError
-from .holm import holm_judgment
+from .errors import AlreadyImportedError, ServiceError, WithdrawalError
+from .holm import DEFAULT_ALPHA, holm_judgment
 
-ALPHA = 0.05
+ALPHA = DEFAULT_ALPHA
 
 
 # ---------------------------------------------------------------------------
@@ -112,8 +113,31 @@ def import_segments(conn, rows):
                 "VALUES (:segment_id, :sheet_no, :p_value, :row_order)",
                 rows,
             )
+            # Build the per-sheet query index in the same transaction so the
+            # table and the index are never visible apart.
+            holm_index.build_index(conn, alpha=ALPHA)
     except Exception as exc:
         raise AlreadyImportedError(f"写入原表失败，事务已回滚：{exc}")
+
+
+# ---------------------------------------------------------------------------
+# Per-sheet current judgment (reads the query index, never the whole table)
+# ---------------------------------------------------------------------------
+
+def query_sheet(conn, sheet_no):
+    """Current judgment for one inspection sheet, served from the index.
+
+    The caller wraps this in :func:`app.db.read_snapshot`, so every read sees
+    the same committed state.  Raises :class:`ServiceError` (404) for unknown
+    sheet numbers.
+    """
+    sheet_no = (sheet_no or "").strip()
+    if not sheet_no:
+        raise ServiceError("检验单号不能为空。", 400)
+    try:
+        return holm_index.sheet_judgment(conn, sheet_no)
+    except LookupError as exc:
+        raise ServiceError(str(exc), 404)
 
 
 # ---------------------------------------------------------------------------
@@ -231,6 +255,19 @@ def withdraw_sheet(conn, sheet_no, reason):
                     "affected_segments", "withdrawn_significant",
                     "withdrawn_nonsignificant", "changed_significant",
                     "baseline_snapshot", "resulting_snapshot")}},
+            )
+
+            # Update the per-sheet query index in the SAME transaction: the
+            # erratum and the statistical state served to sheet queries take
+            # effect together, and a failure rolls both back so queries keep
+            # returning the last committed state.  Only O(log N) index nodes
+            # change per withdrawn segment — retained segments never have
+            # ranks/thresholds written back row by row.
+            holm_index.apply_withdrawal(
+                conn,
+                holm_index.positions_for(
+                    conn, [r["segment_id"] for r in affected]
+                ).values(),
             )
     except WithdrawalError:
         raise

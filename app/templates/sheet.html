@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}检验单 {{ j.sheet_no }} · 现行判定{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>检验单 {{ j.sheet_no }} 的现行判定</h2>
+  <div class="stats">
+    <div><span class="num">{{ j.total_tests }}</span><label>原检验总数 m（固定）</label></div>
+    <div><span class="num">{{ j.available_count }}</span><label>当前参与检验路段</label></div>
+    <div><span class="num">{{ j.missing_count }}</span><label>缺测路段（证据撤回）</label></div>
+    <div><span class="num">{{ j.alpha }}</span><label>显著性水平 α</label></div>
+  </div>
+  <p class="hint">
+    本页由查单索引直接生成（未做整表重算）：本单 {{ j.index_reads.sheet_rows }} 个路段，
+    序位/判定共读取索引记录 {{ j.index_reads.bit_rows + j.index_reads.seg_rows }} 条
+    （随总路段数对数增长）；所有读取取自同一已提交快照。
+    {% if j.first_failure_rank is not none %}当前 Holm 逐步拒绝截止序位：第 {{ j.first_failure_rank }} 位。{% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <h2>本单各路段现行判定（按全试验计算）</h2>
+  <table>
+    <thead>
+      <tr><th>路段编号</th><th>检验单号</th><th>单侧 p 值</th>
+          <th>Holm 序位</th><th>该序位阈值 α/(m−j+1)</th><th>现行判定</th></tr>
+    </thead>
+    <tbody>
+    {% for v in j.segments %}
+      <tr class="state-{{ v.state }}">
+        <td>{{ v.segment_id }}</td>
+        <td>{{ v.sheet_no }}</td>
+        <td>{{ "%.4f"|format(v.p_value) }}</td>
+        <td>{{ v.rank if v.rank is not none else '—' }}</td>
+        <td>{{ "%.5f"|format(v.threshold) if v.threshold is not none else '—' }}</td>
+        <td><span class="badge">{{ v.state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p>
+    <a class="btn btn-secondary" href="{{ url_for('index') }}">回现行判定（全表）</a>
+    {% if erratum %}
+    <a class="btn btn-secondary" href="{{ url_for('withdrawal_detail', withdrawal_id=erratum.id) }}">查看本单勘误 #{{ erratum.id }}</a>
+    {% endif %}
+  </p>
+</section>
+{% endblock %}

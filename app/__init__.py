@@ -7,7 +7,7 @@ operations can be verified non-interactively (curl / pytest).
 from flask import Flask, abort, flash, jsonify, redirect, render_template, request, url_for
 
 from . import services
-from .db import get_db, init_app, reset_db
+from .db import get_db, init_app, read_snapshot, reset_db
 from .errors import ServiceError
 from .importer import STATE_LABELS, parse_trial_csv
 
@@ -136,6 +136,19 @@ def create_app(test_config=None):
             return redirect(url_for("withdrawals"))
         return redirect(url_for("withdrawal_detail", withdrawal_id=record["id"]))
 
+    @app.route("/sheets/<sheet_no>/judgment")
+    def sheet_judgment(sheet_no):
+        """Current judgment for one sheet, served from the query index.
+
+        Reads only this sheet's rows plus O(log N) index records per segment,
+        all inside one read snapshot — no whole-table recompute.
+        """
+        conn = get_db()
+        with read_snapshot(conn):
+            judgment = services.query_sheet(conn, sheet_no)
+            erratum = services.get_withdrawal_by_sheet(conn, sheet_no)
+        return render_template("sheet.html", j=judgment, erratum=erratum)
+
     # -- JSON API (for automated self-tests) -------------------------------
     @app.route("/api/state")
     def api_state():
@@ -202,6 +215,25 @@ def create_app(test_config=None):
         if record is None:
             return jsonify({"ok": False, "error": "该单号无勘误记录。"}), 404
         return jsonify({"ok": True, "erratum": record})
+
+    @app.route("/api/sheets/<sheet_no>/judgment")
+    def api_sheet_judgment(sheet_no):
+        conn = get_db()
+        with read_snapshot(conn):
+            judgment = services.query_sheet(conn, sheet_no)
+        return jsonify(
+            {
+                "ok": True,
+                "sheet_no": judgment["sheet_no"],
+                "total_tests": judgment["total_tests"],
+                "alpha": judgment["alpha"],
+                "available_count": judgment["available_count"],
+                "missing_count": judgment["missing_count"],
+                "first_failure_rank": judgment["first_failure_rank"],
+                "segments": [v.to_dict() for v in judgment["segments"]],
+                "index_reads": judgment["index_reads"],
+            }
+        )
 
     return app
 

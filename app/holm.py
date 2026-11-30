@@ -9,6 +9,8 @@ threshold is therefore alpha / (m - j + 1).
 
 from dataclasses import dataclass
 
+DEFAULT_ALPHA = 0.05
+
 
 @dataclass
 class SegmentVerdict:
@@ -32,7 +34,7 @@ class SegmentVerdict:
         }
 
 
-def holm_judgment(segments, missing_ids, alpha=0.05):
+def holm_judgment(segments, missing_ids, alpha=DEFAULT_ALPHA):
     """Return the current Holm judgment for every original segment.
 
     Parameters

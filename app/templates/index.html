@@ -20,6 +20,20 @@
 </section>
 
 <section class="card">
+  <h2>按检验单号查现行判定（查单索引，免整表重算）</h2>
+  <form method="get" action="#" onsubmit="location.href='/sheets/'+encodeURIComponent(this.sheet_no.value)+'/judgment';return false;" class="inline-form">
+    <label>检验单号
+      <input type="text" name="sheet_no" list="sheet-list" placeholder="例如 S1" required>
+      <datalist id="sheet-list">
+        {% for s in sheets %}<option value="{{ s.sheet_no }}">{% endfor %}
+      </datalist>
+    </label>
+    <button class="btn" type="submit">查单</button>
+  </form>
+  <p class="hint">只读取本单路段与查单索引（同一已提交快照），每段仍显示按全试验计算的 Holm 序位、阈值与判定。</p>
+</section>
+
+<section class="card">
   <h2>撤回检验单（撤回与勘误一并生效）</h2>
   <form method="post" action="{{ url_for('withdraw') }}" class="inline-form">
     <label>检验单号
