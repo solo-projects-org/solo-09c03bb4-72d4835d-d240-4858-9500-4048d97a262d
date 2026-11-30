@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}勘误 #{{ w.id }} · {{ w.sheet_no }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h2>勘误 #{{ w.id }} ：撤回检验单 {{ w.sheet_no }}</h2>
+  <table class="kv">
+    <tr><th>撤回原因 / 勘误说明</th><td>{{ w.reason }}</td></tr>
+    <tr><th>入账时间 (UTC)</th><td>{{ w.created_at }}</td></tr>
+    <tr><th>原检验总数 m（固定）</th><td>{{ w.total_tests }}</td></tr>
+    <tr><th>入账后缺测路段数</th><td>{{ w.missing_count }}</td></tr>
+    <tr><th>本单涉及路段</th><td>{{ w.affected_segments | map(attribute='segment_id') | join('、') }}</td></tr>
+  </table>
+  <p class="hint">以下分类均以本次入账前的现行判定为基准。</p>
+</section>
+
+<section class="card">
+  <h2>一、因证据撤回而不再显著的路段（基准判定为显著）</h2>
+  {% if w.withdrawn_significant %}
+  <table>
+    <thead><tr><th>路段编号</th><th>检验单号</th><th>单侧 p 值</th><th>入账前判定</th><th>入账后判定</th></tr></thead>
+    <tbody>
+    {% for s in w.withdrawn_significant %}
+      <tr class="state-missing">
+        <td>{{ s.segment_id }}</td><td>{{ s.sheet_no }}</td><td>{{ "%.4f"|format(s.p_value) }}</td>
+        <td><span class="badge">{{ s.baseline_state | state_label }}</span></td>
+        <td><span class="badge">{{ w.resulting_snapshot[s.segment_id].state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="hint">无。</p>{% endif %}
+
+  <h3>同单一并撤回、但入账前已不显著的路段（证据撤回，不进入上一清单）</h3>
+  {% if w.withdrawn_nonsignificant %}
+  <table>
+    <thead><tr><th>路段编号</th><th>检验单号</th><th>单侧 p 值</th><th>入账前判定</th><th>入账后判定</th></tr></thead>
+    <tbody>
+    {% for s in w.withdrawn_nonsignificant %}
+      <tr class="state-missing">
+        <td>{{ s.segment_id }}</td><td>{{ s.sheet_no }}</td><td>{{ "%.4f"|format(s.p_value) }}</td>
+        <td><span class="badge">{{ s.baseline_state | state_label }}</span></td>
+        <td><span class="badge">{{ w.resulting_snapshot[s.segment_id].state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="hint">无。</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>二、因校正结果改变而不再显著的路段（证据保留，Holm 重算所致）</h2>
+  {% if w.changed_significant %}
+  <table>
+    <thead><tr><th>路段编号</th><th>检验单号</th><th>单侧 p 值</th>
+      <th>入账前序位 / 阈值</th><th>入账后序位 / 阈值</th><th>判定变化</th></tr></thead>
+    <tbody>
+    {% for c in w.changed_significant %}
+      <tr class="state-non_significant">
+        <td>{{ c.segment_id }}</td><td>{{ c.sheet_no }}</td><td>{{ "%.4f"|format(c.p_value) }}</td>
+        <td>{{ c.baseline_rank }} / {{ "%.5f"|format(c.baseline_threshold) }}</td>
+        <td>{{ c.resulting_rank }} / {{ "%.5f"|format(c.resulting_threshold) }}</td>
+        <td><span class="badge">{{ c.baseline_state | state_label }}</span>
+            → <span class="badge">{{ c.resulting_state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="hint">无。</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>入账前后全量快照（审计用）</h2>
+  <table>
+    <thead><tr><th>路段编号</th><th>检验单号</th><th>p 值</th><th>入账前判定</th><th>入账后判定</th></tr></thead>
+    <tbody>
+    {% for sid, after in w.resulting_snapshot.items() %}
+      {% set before = w.baseline_snapshot[sid] %}
+      <tr class="state-{{ after.state }}">
+        <td>{{ sid }}</td><td>{{ after.sheet_no }}</td><td>{{ "%.4f"|format(after.p_value) }}</td>
+        <td><span class="badge">{{ before.state | state_label }}</span></td>
+        <td><span class="badge">{{ after.state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><a class="btn btn-secondary" href="{{ url_for('withdrawals') }}">返回台账</a>
+     <a class="btn btn-secondary" href="{{ url_for('index') }}">回现行判定</a></p>
+</section>
+{% endblock %}

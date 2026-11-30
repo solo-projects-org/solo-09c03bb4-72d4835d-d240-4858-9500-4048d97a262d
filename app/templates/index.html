@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+
+{% if not imported %}
+<section class="card">
+  <h2>尚未导入试验原表</h2>
+  <p>请先导入 CSV（列：路段编号、检验单号、单侧p值）。导入后原表固定，撤回流程不会修改它。</p>
+  <p><a class="btn" href="{{ url_for('import_csv') }}">前往导入</a></p>
+</section>
+{% else %}
+
+<section class="card">
+  <h2>现行判定概览</h2>
+  <div class="stats">
+    <div><span class="num">{{ judgment.total_tests }}</span><label>原检验总数 m（固定）</label></div>
+    <div><span class="num">{{ judgment.available_count }}</span><label>当前参与检验路段</label></div>
+    <div><span class="num">{{ judgment.missing_count }}</span><label>缺测路段（证据撤回）</label></div>
+    <div><span class="num">{{ judgment.alpha }}</span><label>显著性水平 α</label></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>撤回检验单（撤回与勘误一并生效）</h2>
+  <form method="post" action="{{ url_for('withdraw') }}" class="inline-form">
+    <label>检验单号
+      <select name="sheet_no" required>
+        {% for s in sheets %}<option value="{{ s.sheet_no }}">{{ s.sheet_no }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>撤回原因 / 勘误说明
+      <input type="text" name="reason" placeholder="例如：仪器校准异常，S1 单数据作废" required size="40">
+    </label>
+    <button class="btn btn-danger" type="submit">提交撤回</button>
+  </form>
+  <p class="hint">每次撤回以入账前的判定为基准；重复撤回同一单号直接返回原勘误，不生成新记录。</p>
+</section>
+
+<section class="card">
+  <h2>各路段现行判定</h2>
+  <table>
+    <thead>
+      <tr><th>路段编号</th><th>检验单号</th><th>单侧 p 值</th>
+          <th>Holm 序位</th><th>该序位阈值 α/(m−j+1)</th><th>现行判定</th></tr>
+    </thead>
+    <tbody>
+    {% for v in judgment.segments %}
+      <tr class="state-{{ v.state }}">
+        <td>{{ v.segment_id }}</td>
+        <td>{{ v.sheet_no }}</td>
+        <td>{{ "%.4f"|format(v.p_value) }}</td>
+        <td>{{ v.rank if v.rank is not none else '—' }}</td>
+        <td>{{ "%.5f"|format(v.threshold) if v.threshold is not none else '—' }}</td>
+        <td><span class="badge">{{ v.state | state_label }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <h2>撤回 / 勘误台账（可按单号回查）</h2>
+  <form method="get" action="#" onsubmit="location.href='/sheets/'+encodeURIComponent(this.sheet_no.value);return false;" class="inline-form">
+    <label>按检验单号回查
+      <input type="text" name="sheet_no" placeholder="例如 S1" required>
+    </label>
+    <button class="btn" type="submit">回查</button>
+  </form>
+  {% if withdrawals %}
+  <table>
+    <thead><tr><th>#</th><th>检验单号</th><th>时间 (UTC)</th><th>涉及路段</th>
+      <th>证据撤回（显著）</th><th>证据撤回（不显著）</th><th>校正变化</th><th></th></tr></thead>
+    <tbody>
+    {% for w in withdrawals %}
+      <tr>
+        <td>{{ w.id }}</td>
+        <td>{{ w.sheet_no }}</td>
+        <td>{{ w.created_at }}</td>
+        <td>{{ w.affected_segments | length }}</td>
+        <td>{{ w.withdrawn_significant | length }}</td>
+        <td>{{ w.withdrawn_nonsignificant | length }}</td>
+        <td>{{ w.changed_significant | length }}</td>
+        <td><a href="{{ url_for('withdrawal_detail', withdrawal_id=w.id) }}">查看勘误</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">暂无撤回记录。</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

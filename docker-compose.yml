@@ -1,0 +1,16 @@
+services:
+  web:
+    build: .
+    image: noise-pavement-holm:latest
+    ports:
+      - "8000:8000"
+    environment:
+      NOISE_DB_PATH: /data/noise_trial.db
+    volumes:
+      - sqlite_data:/data
+      # Mount the sample read-only so it can be uploaded through the UI:
+      - ./sample:/sample:ro
+    restart: unless-stopped
+
+volumes:
+  sqlite_data:

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="card">
+  <h2>撤回 / 勘误台账</h2>
+  <form method="get" action="#" onsubmit="location.href='/sheets/'+encodeURIComponent(this.sheet_no.value);return false;" class="inline-form">
+    <label>按检验单号回查
+      <input type="text" name="sheet_no" placeholder="例如 S1" required>
+    </label>
+    <button class="btn" type="submit">回查</button>
+  </form>
+
+  {% if withdrawals %}
+  <table>
+    <thead><tr><th>#</th><th>检验单号</th><th>撤回原因 / 勘误说明</th><th>时间 (UTC)</th>
+      <th>涉及路段</th><th>缺测总数</th><th>证据撤回（显著/不显著）</th><th>校正变化</th><th></th></tr></thead>
+    <tbody>
+    {% for w in withdrawals %}
+      <tr>
+        <td>{{ w.id }}</td>
+        <td>{{ w.sheet_no }}</td>
+        <td>{{ w.reason }}</td>
+        <td>{{ w.created_at }}</td>
+        <td>{{ w.affected_segments | length }}</td>
+        <td>{{ w.missing_count }} / {{ w.total_tests }}</td>
+        <td>{{ w.withdrawn_significant | length }} / {{ w.withdrawn_nonsignificant | length }}</td>
+        <td>{{ w.changed_significant | length }}</td>
+        <td><a href="{{ url_for('withdrawal_detail', withdrawal_id=w.id) }}">查看</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">暂无撤回记录。</p>
+  {% endif %}
+</section>
+{% endblock %}
